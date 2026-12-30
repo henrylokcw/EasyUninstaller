@@ -228,8 +228,12 @@ fn execute_command_for_app(
     if cmd_line.to_lowercase().starts_with("steam://") {
         #[cfg(windows)]
         {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
             let status = Command::new("cmd.exe")
                 .args(["/C", "start", "", cmd_line])
+                .creation_flags(CREATE_NO_WINDOW)
                 .status();
             return match status {
                 Ok(s) if s.success() => UninstallResult {
@@ -294,7 +298,7 @@ fn execute_command_for_app(
         None
     };
 
-    let spawn_result = spawn_windows_command(cmd_line);
+    let spawn_result = spawn_windows_command(cmd_line, used_quiet);
     let mut child = match spawn_result {
         Ok(c) => c,
         Err(err) => {
@@ -395,14 +399,29 @@ fn execute_command_for_app(
     }
 }
 
-fn spawn_windows_command(cmd_line: &str) -> Result<std::process::Child, String> {
+fn spawn_windows_command(cmd_line: &str, hide_console: bool) -> Result<std::process::Child, String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
         if let Some(parsed) = parse_command_line(cmd_line) {
             let mut cmd = Command::new(&parsed.executable);
             if !parsed.arguments.is_empty() {
                 cmd.raw_arg(&parsed.arguments);
+            }
+            if hide_console {
+                let exe_lower = Path::new(&parsed.executable)
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                if matches!(
+                    exe_lower.as_str(),
+                    "powershell.exe" | "pwsh.exe" | "cmd.exe" | "dism.exe" | "scoop" | "choco.exe"
+                ) {
+                    cmd.creation_flags(CREATE_NO_WINDOW);
+                }
             }
             cmd.stdin(Stdio::null());
             if let Ok(child) = cmd.spawn() {
@@ -412,13 +431,16 @@ fn spawn_windows_command(cmd_line: &str) -> Result<std::process::Child, String> 
         // Fallback via cmd.exe /C for complex shell commands or env-var paths
         let mut fallback = Command::new("cmd.exe");
         fallback.raw_arg(format!("/C {cmd_line}")).stdin(Stdio::null());
+        if hide_console {
+            fallback.creation_flags(CREATE_NO_WINDOW);
+        }
         fallback
             .spawn()
             .map_err(|e| format!("Failed to start uninstaller command '{cmd_line}': {e}"))
     }
     #[cfg(not(windows))]
     {
-        let _ = (parse_command_line(cmd_line), Stdio::null());
+        let _ = (parse_command_line(cmd_line), Stdio::null(), hide_console);
         Err("Running Windows uninstallers is only supported on Windows.".to_string())
     }
 }

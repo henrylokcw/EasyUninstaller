@@ -206,8 +206,12 @@ pub fn backup_registry_key(full_path: &str, backup_file: &Path) -> Result<(), St
         std::fs::create_dir_all(parent)
             .map_err(|e| format!("Failed to create backup directory: {e}"))?;
     }
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
     let output = Command::new("reg.exe")
         .args(["export", full_path, &backup_file.to_string_lossy(), "/y"])
+        .creation_flags(CREATE_NO_WINDOW)
         .output()
         .map_err(|e| format!("Failed to run reg.exe export: {e}"))?;
     if output.status.success() {
@@ -307,12 +311,16 @@ pub fn expand_env_vars(input: &str) -> String {
 }
 
 pub fn create_system_restore_point(description: &str) -> Result<String, String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
     let safe_desc = description.replace('\'', "''");
     let script = format!(
         "Checkpoint-Computer -Description '{safe_desc}' -RestorePointType 'APPLICATION_UNINSTALL'"
     );
     let output = Command::new("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script])
+        .creation_flags(CREATE_NO_WINDOW)
         .output()
         .map_err(|e| format!("Failed to launch PowerShell for Restore Point: {e}"))?;
 

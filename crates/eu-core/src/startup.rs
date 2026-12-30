@@ -274,7 +274,9 @@ fn load_appx_package_family_metadata() -> HashMap<String, AppxPackageMeta> {
     #[cfg(windows)]
     {
         use serde::Deserialize;
+        use std::os::windows::process::CommandExt;
         use std::process::Command;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
         #[derive(Deserialize)]
         #[serde(rename_all = "PascalCase")]
@@ -287,7 +289,8 @@ fn load_appx_package_family_metadata() -> HashMap<String, AppxPackageMeta> {
 
         let script = "Get-AppxPackage | Select-Object Name,PackageFamilyName,Publisher,InstallLocation | ConvertTo-Json -Compress";
         let Ok(output) = Command::new("powershell.exe")
-            .args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script])
+            .creation_flags(CREATE_NO_WINDOW)
             .output()
         else {
             return HashMap::new();

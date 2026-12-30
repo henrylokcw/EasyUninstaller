@@ -27,9 +27,13 @@ pub fn scan_store_apps() -> Vec<AppEntry> {
     }
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
         let script = "Get-AppxPackage | Select-Object Name,PackageFullName,Publisher,Version,InstallLocation,NonRemovable,IsFramework,Architecture | ConvertTo-Json -Compress";
         let Ok(output) = Command::new("powershell.exe")
-            .args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script])
+            .creation_flags(CREATE_NO_WINDOW)
             .output()
         else {
             return Vec::new();

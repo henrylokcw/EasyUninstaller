@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using EasyUninstaller.WinUI.Services;
 using Microsoft.UI.Xaml;
 
@@ -8,6 +9,10 @@ public partial class App : Application
 {
     public static MainWindow? MainWindowInstance { get; private set; }
     private const string ElevatedTaskName = @"\EasyUninstaller\LaunchElevated";
+    private const int ASFW_ANY = -1;
+
+    [DllImport("user32.dll")]
+    private static extern bool AllowSetForegroundWindow(int dwProcessId);
 
     public App()
     {
@@ -32,18 +37,23 @@ public partial class App : Application
         MainWindowInstance = new MainWindow();
         AppState.Current.Theme.Initialize(MainWindowInstance, AppState.Current.Settings.Theme);
         MainWindowInstance.Activate();
+        MainWindowInstance.BringToFrontOnLaunch();
     }
 
     private static bool TryLaunchViaElevatedTask()
     {
         try
         {
+            // Explicitly allow the elevated instance spawned by Task Scheduler to take foreground focus.
+            AllowSetForegroundWindow(ASFW_ANY);
+
             using var proc = Process.Start(new ProcessStartInfo
             {
                 FileName = "schtasks.exe",
                 Arguments = $"/Run /TN \"{ElevatedTaskName}\"",
                 UseShellExecute = false,
                 CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true
             });
